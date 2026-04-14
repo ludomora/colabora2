@@ -148,6 +148,7 @@
         .pdf-item { margin-bottom: 12px; border-bottom: 1px solid #eee; padding-bottom: 5px; }
         .pdf-item b { font-size: 0.85rem; color: var(--cor-azul); display: block; }
         .pdf-item span { font-size: 0.75rem; color: #666; }
+        .pdf-item span b { font-size: inherit; color: inherit; display: inline; font-style: normal; }
         .pdf-item p { font-size: 0.8rem; margin: 3px 0; font-weight: bold; }
 
         footer { text-align: center; padding: 20px; font-size: 0.8rem; color: #777; }
@@ -297,6 +298,71 @@
             });
         }
 
+        // Função auxiliar: agrupa eventos consecutivos com mesmo Hora+Tipo
+        function agruparEventos(eventosDia) {
+            const eventosAgrupados = [];
+            let grupoAtual = null;
+            eventosDia.forEach(ev => {
+                if (grupoAtual && grupoAtual.Hora === ev.Hora && grupoAtual.Tipo === ev.Tipo) {
+                    grupoAtual.atividades.push({ Atividade: ev.Atividade, Local: ev.Local, Convidados: ev.Convidados });
+                } else {
+                    if (grupoAtual) eventosAgrupados.push(grupoAtual);
+                    grupoAtual = {
+                        Hora: ev.Hora,
+                        Tipo: ev.Tipo,
+                        atividades: [{ Atividade: ev.Atividade, Local: ev.Local, Convidados: ev.Convidados }]
+                    };
+                }
+            });
+            if (grupoAtual) eventosAgrupados.push(grupoAtual);
+            return eventosAgrupados;
+        }
+
+        // Função auxiliar: gera HTML de uma coluna de dia
+        function gerarColunaDia(dia, titulo) {
+            const eventosDia = dadosDoEvento.filter(item => item.Dia && item.Dia.includes(dia));
+            const eventosAgrupados = agruparEventos(eventosDia);
+
+            let html = `
+                <h2 style="font-size: 13.5px; margin: 0; color: #1e5631; border-bottom: 2px solid #e67e22; padding-bottom: 3px; text-transform: uppercase; text-align: center; letter-spacing: 0.5px;">
+                    ${titulo}
+                </h2>
+                <div style="display: flex; flex-direction: column; gap: 2.5mm;">`;
+
+            eventosAgrupados.forEach((grupo, index) => {
+                const isLast = index === eventosAgrupados.length - 1;
+                const borderStyle = isLast ? 'none' : '1px solid #dcdde1';
+                const corTipo = getCorTipo(grupo.Tipo);
+
+                html += `
+                    <div class="pdf-item" style="padding-bottom: 2.5mm; border-bottom: ${borderStyle};">
+                        <b style="font-size: 11px; color: ${corTipo}; display: block; margin-bottom: 3px; text-transform: capitalize;">${grupo.Hora} - ${grupo.Tipo}</b>`;
+
+                grupo.atividades.forEach((ativ, ativIndex) => {
+                    const isLastAtiv = ativIndex === grupo.atividades.length - 1;
+                    const margemInferior = isLastAtiv ? '0' : '1.8mm';
+
+                    let htmlConvidadosPdf = '';
+                    if (ativ.Convidados) {
+                        htmlConvidadosPdf = `<span style="font-size: 8.5px; color: #555; display: block; margin-top: 1px; font-style: italic;">${ativ.Convidados}</span>`;
+                    }
+
+                    html += `
+                        <div style="margin-bottom: ${margemInferior};">
+                            <p style="font-size: 10.5px; margin: 0 0 1.5px 0; line-height: 1.3; color: #2c3e50; font-weight: 500;">${ativ.Atividade}</p>
+                            ${htmlConvidadosPdf}
+                            <span style="font-size: 9.5px; color: #7f8c8d; display: flex; align-items: center; gap: 2px;">
+                               <span style="font-size: 8px;">📍</span> ${ativ.Local}
+                            </span>
+                        </div>`;
+                });
+
+                html += `</div>`;
+            });
+            html += `</div>`;
+            return html;
+        }
+
         function gerarPDF() {
             const tempArea = document.getElementById('pdf-template');
             tempArea.style.display = "block";
@@ -307,13 +373,6 @@
             tempArea.style.backgroundColor = "#ffffff";
             tempArea.style.margin = "0";
             tempArea.style.padding = "0";
-
-            const dias = ['06/05', '07/05', '08/05'];
-            const diasComSemana = {
-                '06/05': '06/05 (Qua)',
-                '07/05': '07/05 (Qui)',
-                '08/05': '08/05 (Sex)'
-            };
 
             let colunasHTML = `
             <div style="text-align:center; height: 22mm; display: flex; align-items: center; justify-content: center;">
@@ -328,67 +387,25 @@
                 </p>
             </div>
 
-            <div class="pdf-grid" style="display: flex; flex-direction: row; gap: 4mm; height: calc(100% - 38mm); align-items: stretch;">`;
+            <!-- Layout: Coluna esquerda (Dia 1 = 50%) | Coluna direita (Dias 2 e 3 empilhados = 50%) -->
+            <div style="display: flex; flex-direction: row; gap: 4mm; height: calc(100% - 38mm); align-items: stretch;">
 
-            dias.forEach(dia => {
-                const eventosDia = dadosDoEvento.filter(item => item.Dia && item.Dia.includes(dia));
-                const eventosAgrupados = [];
-                let grupoAtual = null;
+                <!-- COLUNA ESQUERDA: 06/05 (altura total) -->
+                <div class="pdf-col" style="width: 50%; padding: 3mm 2.5mm; background-color: #f9fbfb; border: 1px solid #e0e6ed; border-radius: 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2.5mm;">
+                    ${gerarColunaDia('06/05', '06/05 (QUA)')}
+                </div>
 
-                eventosDia.forEach(ev => {
-                    if (grupoAtual && grupoAtual.Hora === ev.Hora && grupoAtual.Tipo === ev.Tipo) {
-                        grupoAtual.atividades.push({ Atividade: ev.Atividade, Local: ev.Local, Convidados: ev.Convidados });
-                    } else {
-                        if (grupoAtual) eventosAgrupados.push(grupoAtual);
-                        grupoAtual = {
-                            Hora: ev.Hora,
-                            Tipo: ev.Tipo,
-                            atividades: [{ Atividade: ev.Atividade, Local: ev.Local, Convidados: ev.Convidados }]
-                        };
-                    }
-                });
-                if (grupoAtual) eventosAgrupados.push(grupoAtual);
+                <!-- COLUNA DIREITA: 07/05 em cima, 08/05 embaixo -->
+                <div style="width: 50%; display: flex; flex-direction: column; gap: 4mm;">
+                    <div class="pdf-col" style="flex: 1; padding: 3mm 2.5mm; background-color: #f9fbfb; border: 1px solid #e0e6ed; border-radius: 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2.5mm;">
+                        ${gerarColunaDia('07/05', '07/05 (QUI)')}
+                    </div>
+                    <div class="pdf-col" style="flex: 0 0 auto; padding: 3mm 2.5mm; background-color: #f9fbfb; border: 1px solid #e0e6ed; border-radius: 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2.5mm;">
+                        ${gerarColunaDia('08/05', '08/05 (SEX)')}
+                    </div>
+                </div>
 
-                colunasHTML += `
-                <div class="pdf-col" style="flex: 1; width: 33.33%; padding: 3mm 2.5mm; background-color: #f9fbfb; border: 1px solid #e0e6ed; border-radius: 6px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2.5mm;">
-                    <h2 style="font-size: 13.5px; margin: 0; color: #1e5631; border-bottom: 2px solid #e67e22; padding-bottom: 3px; text-transform: uppercase; text-align: center; letter-spacing: 0.5px;">
-                        ${diasComSemana[dia]}
-                    </h2>
-                    <div style="display: flex; flex-direction: column; gap: 2.5mm;">`;
-
-                eventosAgrupados.forEach((grupo, index) => {
-                    const isLast = index === eventosAgrupados.length - 1;
-                    const borderStyle = isLast ? 'none' : '1px solid #dcdde1';
-                    const corTipo = getCorTipo(grupo.Tipo);
-
-                    colunasHTML += `
-                        <div class="pdf-item" style="padding-bottom: 2.5mm; border-bottom: ${borderStyle};">
-                            <b style="font-size: 11px; color: ${corTipo}; display: block; margin-bottom: 3px; text-transform: capitalize;">${grupo.Hora} - ${grupo.Tipo}</b>`;
-
-                    grupo.atividades.forEach((ativ, ativIndex) => {
-                        const isLastAtiv = ativIndex === grupo.atividades.length - 1;
-                        const margemInferior = isLastAtiv ? '0' : '1.8mm';
-
-                        let htmlConvidadosPdf = '';
-                        if (ativ.Convidados) {
-                            htmlConvidadosPdf = `<span style="font-size: 8.5px; color: #555; display: block; margin-top: 1px; font-style: italic;">${ativ.Convidados}</span>`;
-                        }
-
-                        colunasHTML += `
-                            <div style="margin-bottom: ${margemInferior};">
-                                <p style="font-size: 10.5px; margin: 0 0 1.5px 0; line-height: 1.3; color: #2c3e50; font-weight: 500;">${ativ.Atividade}</p>
-                                ${htmlConvidadosPdf}
-                                <span style="font-size: 9.5px; color: #7f8c8d; display: flex; align-items: center; gap: 2px;">
-                                   <span style="font-size: 8px;">📍</span> ${ativ.Local}
-                                </span>
-                            </div>`;
-                    });
-
-                    colunasHTML += `</div>`;
-                });
-                colunasHTML += `</div></div>`;
-            });
-            colunasHTML += `</div>`;
+            </div>`;
 
             tempArea.innerHTML = colunasHTML;
 
